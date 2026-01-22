@@ -1,0 +1,911 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+
+	<!-- FearWarden.lua is loaded via TOC file to avoid double-loading -->
+
+	<!-- Status Button Template for Main Display -->
+	<Button name="FearWardenStatusButtonTemplate" virtual="true">
+		<Size x="180" y="20"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture name="$parentBg" setAllPoints="true">
+					<Color r="0" g="0" b="0" a="0.3"/>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK">
+				<FontString name="$parentName" inherits="GameFontNormal" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT">
+							<Offset x="5" y="0"/>
+						</Anchor>
+					</Anchors>
+				</FontString>
+				<FontString name="$parentStatus" inherits="GameFontNormalSmall" justifyH="RIGHT">
+					<Anchors>
+						<Anchor point="RIGHT">
+							<Offset x="-5" y="0"/>
+						</Anchor>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick>
+				if this.unit then
+					FearWarden:CastFearWard(this.unit)
+				end
+			</OnClick>
+			<OnEnter>
+				if this.playerName then
+					GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+					GameTooltip:SetText(this.playerName)
+					if this.unit then
+						local status, hasBuff, timeLeft = FearWarden:GetTargetStatus(this.unit)
+						if hasBuff then
+							GameTooltip:AddLine("Fear Ward: " .. math.floor(timeLeft) .. "s remaining", 0.2, 1, 0.2)
+						else
+							GameTooltip:AddLine("Fear Ward: NONE", 1, 0.2, 0.2)
+						end
+					else
+						GameTooltip:AddLine("Not in group", 0.5, 0.5, 0.5)
+					end
+					GameTooltip:AddLine("Click to cast Fear Ward", 0.7, 0.7, 0.7)
+					GameTooltip:Show()
+				end
+			</OnEnter>
+			<OnLeave>
+				GameTooltip:Hide()
+			</OnLeave>
+		</Scripts>
+	</Button>
+
+	<!-- Priority List Button Template -->
+	<Button name="FearWardenPriorityButtonTemplate" virtual="true">
+		<Size x="150" y="16"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString name="$parentText" inherits="GameFontNormalSmall" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT">
+							<Offset x="2" y="0"/>
+						</Anchor>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick>
+				if this.index then
+					FearWarden:RemoveFromPriorityListByIndex(this.index)
+				end
+			</OnClick>
+			<OnEnter>
+				GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+				GameTooltip:SetText("Click to remove")
+				GameTooltip:Show()
+			</OnEnter>
+			<OnLeave>
+				GameTooltip:Hide()
+			</OnLeave>
+		</Scripts>
+		<HighlightTexture file="Interface\QuestFrame\UI-QuestTitleHighlight" alphaMode="ADD"/>
+	</Button>
+
+	<!-- Main Display Frame -->
+	<Frame name="FearWardenMainFrame" parent="UIParent" hidden="true" movable="true" enableMouse="true" clampedToScreen="true" toplevel="true">
+		<Size x="200" y="200"/>
+		<Anchors>
+			<Anchor point="CENTER"/>
+		</Anchors>
+		<Backdrop bgFile="Interface\Tooltips\UI-Tooltip-Background" edgeFile="Interface\Tooltips\UI-Tooltip-Border" tile="true">
+			<EdgeSize val="16"/>
+			<TileSize val="16"/>
+			<BackgroundInsets left="5" right="5" top="5" bottom="5"/>
+		</Backdrop>
+		<Scripts>
+			<OnLoad>
+				FearWarden.mainFrame = this
+				FearWarden:OnLoad()
+				this:SetBackdropColor(0, 0, 0, 0.8)
+				this:SetBackdropBorderColor(1, 1, 1, 1)
+				this:RegisterForDrag("LeftButton")
+			</OnLoad>
+			<OnEvent>
+				FearWarden:OnEvent(event)
+			</OnEvent>
+			<OnUpdate>
+				FearWarden:OnUpdate(arg1)
+			</OnUpdate>
+			<OnDragStart>
+				if not FearWarden_Config.lockPosition then
+					this:StartMoving()
+				end
+			</OnDragStart>
+			<OnDragStop>
+				this:StopMovingOrSizing()
+				FearWarden:SavePosition()
+			</OnDragStop>
+		</Scripts>
+		<Frames>
+			<!-- Header -->
+			<Frame name="FearWardenMainHeader">
+				<Size x="190" y="30"/>
+				<Anchors>
+					<Anchor point="TOP">
+						<Offset x="0" y="-5"/>
+					</Anchor>
+				</Anchors>
+				<Layers>
+					<Layer level="BACKGROUND">
+						<Texture>
+							<Size x="190" y="30"/>
+							<Anchors>
+								<Anchor point="TOP">
+									<Offset x="0" y="0"/>
+								</Anchor>
+							</Anchors>
+							<Color r="0" g="0" b="0"/>
+						</Texture>
+					</Layer>
+					<Layer level="ARTWORK">
+						<FontString name="FearWardenMainTitle" inherits="GameFontNormal" text="Fear Ward">
+							<Anchors>
+								<Anchor point="TOPLEFT">
+									<Offset x="12" y="-12"/>
+								</Anchor>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+				<Frames>
+					<!-- Priority List Button -->
+					<Button name="FearWardenMainPriorityBtn">
+						<Size x="20" y="20"/>
+						<Anchors>
+							<Anchor point="TOP" relativePoint="TOP">
+								<Offset x="10" y="-5"/>
+							</Anchor>
+						</Anchors>
+						<NormalTexture file="Interface\Buttons\UI-GuildButton-OfficerNote-Up"/>
+						<HighlightTexture file="Interface\Buttons\GlowStar" alphaMode="ADD"/>
+						<Scripts>
+							<OnClick>
+								FearWarden:TogglePriorityFrame()
+							</OnClick>
+							<OnEnter>
+								GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT", 0, 0)
+								GameTooltip:SetText("Priority List")
+								GameTooltip:Show()
+							</OnEnter>
+							<OnLeave>
+								GameTooltip:Hide()
+							</OnLeave>
+						</Scripts>
+					</Button>
+					<!-- Options Button -->
+					<Button name="FearWardenMainOptionsBtn">
+						<Size x="20" y="20"/>
+						<Anchors>
+							<Anchor point="LEFT" relativeTo="FearWardenMainPriorityBtn" relativePoint="RIGHT">
+								<Offset x="12" y="0"/>
+							</Anchor>
+						</Anchors>
+						<NormalTexture file="Interface\GossipFrame\BinderGossipIcon"/>
+						<HighlightTexture file="Interface\Buttons\GlowStar" alphaMode="ADD"/>
+						<Scripts>
+							<OnClick>
+								FearWarden:ToggleOptionsFrame()
+							</OnClick>
+							<OnEnter>
+								GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT", 0, 0)
+								GameTooltip:SetText("Options")
+								GameTooltip:Show()
+							</OnEnter>
+							<OnLeave>
+								GameTooltip:Hide()
+							</OnLeave>
+						</Scripts>
+					</Button>
+					<!-- Close Button -->
+					<Button name="FearWardenMainCloseBtn" inherits="UIPanelCloseButton">
+						<Anchors>
+							<Anchor point="TOPRIGHT" relativeTo="FearWardenMainHeader" relativePoint="TOPRIGHT">
+								<Offset x="3" y="3"/>
+							</Anchor>
+						</Anchors>
+						<Scripts>
+							<OnClick>
+								FearWardenMainFrame:Hide()
+							</OnClick>
+						</Scripts>
+					</Button>
+				</Frames>
+			</Frame>
+
+			<!-- Status Buttons Container -->
+			<Frame name="FearWardenStatusContainer">
+				<Size x="190" y="140"/>
+				<Anchors>
+					<Anchor point="TOP" relativeTo="FearWardenMainHeader" relativePoint="BOTTOM">
+						<Offset x="0" y="-5"/>
+					</Anchor>
+				</Anchors>
+				<Frames>
+					<Button name="FearWardenStatusButton1" inherits="FearWardenStatusButtonTemplate">
+						<Anchors>
+							<Anchor point="TOPLEFT">
+								<Offset x="5" y="0"/>
+							</Anchor>
+						</Anchors>
+					</Button>
+					<Button name="FearWardenStatusButton2" inherits="FearWardenStatusButtonTemplate">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeTo="FearWardenStatusButton1" relativePoint="BOTTOMLEFT">
+								<Offset x="0" y="-2"/>
+							</Anchor>
+						</Anchors>
+					</Button>
+					<Button name="FearWardenStatusButton3" inherits="FearWardenStatusButtonTemplate">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeTo="FearWardenStatusButton2" relativePoint="BOTTOMLEFT">
+								<Offset x="0" y="-2"/>
+							</Anchor>
+						</Anchors>
+					</Button>
+					<Button name="FearWardenStatusButton4" inherits="FearWardenStatusButtonTemplate">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeTo="FearWardenStatusButton3" relativePoint="BOTTOMLEFT">
+								<Offset x="0" y="-2"/>
+							</Anchor>
+						</Anchors>
+					</Button>
+					<Button name="FearWardenStatusButton5" inherits="FearWardenStatusButtonTemplate">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeTo="FearWardenStatusButton4" relativePoint="BOTTOMLEFT">
+								<Offset x="0" y="-2"/>
+							</Anchor>
+						</Anchors>
+					</Button>
+					<Button name="FearWardenStatusButton6" inherits="FearWardenStatusButtonTemplate">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeTo="FearWardenStatusButton5" relativePoint="BOTTOMLEFT">
+								<Offset x="0" y="-2"/>
+							</Anchor>
+						</Anchors>
+					</Button>
+				</Frames>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<!-- Priority List Editor Frame -->
+	<Frame name="FearWardenPriorityFrame" parent="UIParent" hidden="true" movable="true" enableMouse="true" clampedToScreen="true" toplevel="true">
+		<Size x="200" y="280"/>
+		<Anchors>
+			<Anchor point="CENTER"/>
+		</Anchors>
+		<Backdrop bgFile="Interface\Tooltips\UI-Tooltip-Background" edgeFile="Interface\Tooltips\UI-Tooltip-Border" tile="true">
+			<EdgeSize val="16"/>
+			<TileSize val="16"/>
+			<BackgroundInsets left="5" right="5" top="5" bottom="5"/>
+		</Backdrop>
+		<Scripts>
+			<OnLoad>
+				FearWarden.priorityFrame = this
+				this:SetBackdropColor(0, 0, 0, 0.9)
+				this:SetBackdropBorderColor(1, 1, 1, 1)
+				this:RegisterForDrag("LeftButton")
+			</OnLoad>
+			<OnDragStart>
+				this:StartMoving()
+			</OnDragStart>
+			<OnDragStop>
+				this:StopMovingOrSizing()
+			</OnDragStop>
+			<OnShow>
+				FearWarden:UpdatePriorityListDisplay()
+			</OnShow>
+		</Scripts>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture>
+					<Size x="190" y="60"/>
+					<Anchors>
+						<Anchor point="TOP">
+							<Offset x="0" y="-5"/>
+						</Anchor>
+					</Anchors>
+					<Color r="0" g="0" b="0"/>
+				</Texture>
+			</Layer>
+			<Layer level="BORDER">
+				<FontString inherits="GameFontNormalLarge" text="Priority List">
+					<Anchors>
+						<Anchor point="TOP">
+							<Offset x="0" y="-10"/>
+						</Anchor>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<!-- Close Button -->
+			<Button inherits="UIPanelCloseButton">
+				<Anchors>
+					<Anchor point="TOPRIGHT">
+						<Offset x="-3" y="-3"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						FearWardenPriorityFrame:Hide()
+					</OnClick>
+				</Scripts>
+			</Button>
+
+			<!-- Add Target Button -->
+			<Button name="FearWardenPriorityAddTarget" inherits="UIPanelButtonTemplate2" text="Target">
+				<Size x="64" y="32"/>
+				<Anchors>
+					<Anchor point="TOPLEFT">
+						<Offset x="5" y="-30"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						FearWarden:AddTargetToPriorityList()
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT", 0, 0)
+						GameTooltip:SetText("Add your current target to the list")
+						GameTooltip:Show()
+					</OnEnter>
+					<OnLeave>
+						GameTooltip:Hide()
+					</OnLeave>
+				</Scripts>
+			</Button>
+
+			<!-- Add Group Button -->
+			<Button name="FearWardenPriorityAddGroup" inherits="UIPanelButtonTemplate2" text="Group">
+				<Size x="64" y="32"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityAddTarget" relativePoint="TOPRIGHT">
+						<Offset x="-2" y="0"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						ToggleDropDownMenu(1, nil, FearWardenGroupDropdown, this, 0, 0)
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT", 0, 0)
+						GameTooltip:SetText("Add members based on their group")
+						GameTooltip:Show()
+					</OnEnter>
+					<OnLeave>
+						GameTooltip:Hide()
+					</OnLeave>
+				</Scripts>
+			</Button>
+
+			<!-- Add Class Button -->
+			<Button name="FearWardenPriorityAddClass" inherits="UIPanelButtonTemplate2" text="Class">
+				<Size x="64" y="32"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityAddGroup" relativePoint="TOPRIGHT">
+						<Offset x="-2" y="0"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						ToggleDropDownMenu(1, nil, FearWardenClassDropdown, this, 0, 0)
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT", 0, 0)
+						GameTooltip:SetText("Add members based on their class")
+						GameTooltip:Show()
+					</OnEnter>
+					<OnLeave>
+						GameTooltip:Hide()
+					</OnLeave>
+				</Scripts>
+			</Button>
+
+			<!-- Scroll Frame -->
+			<ScrollFrame name="FearWardenPriorityScrollFrame" inherits="FauxScrollFrameTemplate">
+				<Size x="150" y="160"/>
+				<Anchors>
+					<Anchor point="TOPRIGHT">
+						<Offset x="-37" y="-72"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnVerticalScroll>
+						FauxScrollFrame_OnVerticalScroll(16, function() FearWarden:UpdatePriorityListDisplay() end)
+					</OnVerticalScroll>
+				</Scripts>
+			</ScrollFrame>
+
+			<!-- Priority List Buttons -->
+			<Button name="FearWardenPriorityButton1" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityScrollFrame">
+						<Offset x="0" y="0"/>
+					</Anchor>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton2" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton1" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton3" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton2" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton4" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton3" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton5" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton4" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton6" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton5" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton7" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton6" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton8" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton7" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton9" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton8" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+			<Button name="FearWardenPriorityButton10" inherits="FearWardenPriorityButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenPriorityButton9" relativePoint="BOTTOMLEFT"/>
+				</Anchors>
+			</Button>
+
+			<!-- Clear All Button -->
+			<Button name="FearWardenPriorityClear" inherits="UIPanelButtonTemplate2" text="Clear">
+				<Size x="64" y="32"/>
+				<Anchors>
+					<Anchor point="BOTTOM">
+						<Offset x="0" y="2"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						FearWarden:ClearPriorityList()
+					</OnClick>
+				</Scripts>
+			</Button>
+		</Frames>
+	</Frame>
+
+	<!-- Options Frame -->
+	<Frame name="FearWardenOptionsFrame" parent="UIParent" hidden="true" movable="true" enableMouse="true" clampedToScreen="true" toplevel="true">
+		<Size x="250" y="470"/>
+		<Anchors>
+			<Anchor point="CENTER"/>
+		</Anchors>
+		<Backdrop bgFile="Interface\Tooltips\UI-Tooltip-Background" edgeFile="Interface\Tooltips\UI-Tooltip-Border" tile="true">
+			<EdgeSize val="16"/>
+			<TileSize val="16"/>
+			<BackgroundInsets left="5" right="5" top="5" bottom="5"/>
+		</Backdrop>
+		<Scripts>
+			<OnLoad>
+				FearWarden.optionsFrame = this
+				this:SetBackdropColor(0, 0, 0, 0.9)
+				this:SetBackdropBorderColor(1, 1, 1, 1)
+				this:RegisterForDrag("LeftButton")
+			</OnLoad>
+			<OnDragStart>
+				this:StartMoving()
+			</OnDragStart>
+			<OnDragStop>
+				this:StopMovingOrSizing()
+			</OnDragStop>
+			<OnShow>
+				FearWarden:UpdateOptionsFrame()
+			</OnShow>
+		</Scripts>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture>
+					<Anchors>
+						<Anchor point="TOPLEFT">
+							<Offset x="5" y="-5"/>
+						</Anchor>
+						<Anchor point="TOPRIGHT">
+							<Offset x="-5" y="-35"/>
+						</Anchor>
+					</Anchors>
+					<Color r="0" g="0" b="0"/>
+				</Texture>
+			</Layer>
+			<Layer level="BORDER">
+				<FontString inherits="GameFontNormalLarge" text="FearWarden Options" justifyH="CENTER">
+					<Anchors>
+						<Anchor point="TOP">
+							<Offset x="0" y="-10"/>
+						</Anchor>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<!-- Close Button -->
+			<Button inherits="UIPanelCloseButton">
+				<Anchors>
+					<Anchor point="TOPRIGHT">
+						<Offset x="-3" y="-3"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						FearWardenOptionsFrame:Hide()
+					</OnClick>
+				</Scripts>
+			</Button>
+
+			<!-- Scale Slider -->
+			<Slider name="FearWardenOptionsScale" inherits="OptionsSliderTemplate">
+				<Size x="180" y="17"/>
+				<Anchors>
+					<Anchor point="TOP">
+						<Offset x="0" y="-45"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						this:SetMinMaxValues(0.5, 1.5)
+						this:SetValueStep(0.05)
+						getglobal(this:GetName().."Low"):SetText("0.5")
+						getglobal(this:GetName().."High"):SetText("1.5")
+						getglobal(this:GetName().."Text"):SetText("Scale")
+					</OnLoad>
+					<OnValueChanged>
+						if FearWarden_Config then
+							FearWarden_Config.scale = this:GetValue()
+							FearWarden:ApplyUIOptions()
+							getglobal(this:GetName().."Text"):SetText("Scale: " .. string.format("%.2f", this:GetValue()))
+						end
+					</OnValueChanged>
+				</Scripts>
+			</Slider>
+
+			<!-- Opacity Slider -->
+			<Slider name="FearWardenOptionsOpacity" inherits="OptionsSliderTemplate">
+				<Size x="180" y="17"/>
+				<Anchors>
+					<Anchor point="TOP" relativeTo="FearWardenOptionsScale" relativePoint="BOTTOM">
+						<Offset x="0" y="-20"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						this:SetMinMaxValues(0.3, 1.0)
+						this:SetValueStep(0.05)
+						getglobal(this:GetName().."Low"):SetText("0.3")
+						getglobal(this:GetName().."High"):SetText("1.0")
+						getglobal(this:GetName().."Text"):SetText("Opacity")
+					</OnLoad>
+					<OnValueChanged>
+						if FearWarden_Config then
+							FearWarden_Config.opacity = this:GetValue()
+							FearWarden:ApplyUIOptions()
+							getglobal(this:GetName().."Text"):SetText("Opacity: " .. string.format("%.2f", this:GetValue()))
+						end
+					</OnValueChanged>
+				</Scripts>
+			</Slider>
+
+			<!-- Rebuff Time Slider -->
+			<Slider name="FearWardenOptionsRebuffTime" inherits="OptionsSliderTemplate">
+				<Size x="180" y="17"/>
+				<Anchors>
+					<Anchor point="TOP" relativeTo="FearWardenOptionsOpacity" relativePoint="BOTTOM">
+						<Offset x="0" y="-20"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						this:SetMinMaxValues(60, 300)
+						this:SetValueStep(10)
+						getglobal(this:GetName().."Low"):SetText("60")
+						getglobal(this:GetName().."High"):SetText("300")
+						getglobal(this:GetName().."Text"):SetText("Rebuff Time")
+					</OnLoad>
+					<OnValueChanged>
+						if FearWarden_Config then
+							FearWarden_Config.rebuffTime = this:GetValue()
+							getglobal(this:GetName().."Text"):SetText("Rebuff Time: " .. this:GetValue() .. "s")
+						end
+					</OnValueChanged>
+				</Scripts>
+			</Slider>
+
+			<!-- Show Backdrop Checkbox -->
+			<CheckButton name="FearWardenOptionsBackdrop" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT">
+						<Offset x="20" y="-160"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Show Backdrop")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.showBackdrop = this:GetChecked() == 1
+						FearWarden:ApplyUIOptions()
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Show Header Checkbox -->
+			<CheckButton name="FearWardenOptionsHeader" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsBackdrop" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="5"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Show Header")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.showHeader = this:GetChecked() == 1
+						FearWarden:ApplyUIOptions()
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Lock Frame Position Checkbox -->
+			<CheckButton name="FearWardenOptionsLock" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsHeader" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="5"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Lock Frame Position")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.lockPosition = this:GetChecked() == 1
+						FearWarden:ApplyUIOptions()
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Play Sound Alert Checkbox -->
+			<CheckButton name="FearWardenOptionsSound" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsLock" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="-10"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Play Sound Alert")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.playSound = this:GetChecked() == 1
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Flash Names Checkbox -->
+			<CheckButton name="FearWardenOptionsFlash" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsSound" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="5"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Flash Names Needing FW")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.flashWarning = this:GetChecked() == 1
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Scan For Mobs Checkbox -->
+			<CheckButton name="FearWardenOptionsScanMobs" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsFlash" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="5"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Scan Raid Targets for Fear Mobs")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.scanForMobs = this:GetChecked() == 1
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Hide OK Targets Checkbox -->
+			<CheckButton name="FearWardenOptionsHideOk" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsScanMobs" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="5"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Hide Targets with Fear Ward")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.hideOkTargets = this:GetChecked() == 1
+						FearWarden:UpdateMainDisplay()
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Test Mode Checkbox -->
+			<CheckButton name="FearWardenOptionsTestMode" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsHideOk" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="-10"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Test Mode (always show)")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.testMode = this:GetChecked() == 1
+						FearWarden:UpdateVisibility()
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Debug Messages Checkbox -->
+			<CheckButton name="FearWardenOptionsDebug" inherits="OptionsCheckButtonTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="FearWardenOptionsTestMode" relativePoint="BOTTOMLEFT">
+						<Offset x="0" y="5"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnLoad>
+						getglobal(this:GetName().."Text"):SetText("Debug Messages")
+					</OnLoad>
+					<OnClick>
+						FearWarden_Config.debugMessages = this:GetChecked() == 1
+						PlaySound("igMainMenuOptionCheckBoxOn")
+					</OnClick>
+				</Scripts>
+			</CheckButton>
+
+			<!-- Priority List Button -->
+			<Button name="FearWardenOptionsPriorityBtn" inherits="UIPanelButtonTemplate2" text="Priority List">
+				<Size x="100" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT">
+						<Offset x="15" y="10"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						FearWarden:TogglePriorityFrame()
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT", 0, 0)
+						GameTooltip:SetText("Open the priority list editor")
+						GameTooltip:Show()
+					</OnEnter>
+					<OnLeave>
+						GameTooltip:Hide()
+					</OnLeave>
+				</Scripts>
+			</Button>
+
+			<!-- Sync from Rinse Button -->
+			<Button name="FearWardenOptionsSyncBtn" inherits="UIPanelButtonTemplate2" text="Sync Rinse">
+				<Size x="100" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT">
+						<Offset x="-15" y="10"/>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						FearWarden:SyncFromRinse()
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT", 0, 0)
+						GameTooltip:SetText("Sync priority list from Rinse addon")
+						if not FearWarden:CanSyncFromRinse() then
+							GameTooltip:AddLine("Rinse not detected or priority list empty", 1, 0.5, 0.5)
+						end
+						GameTooltip:Show()
+					</OnEnter>
+					<OnLeave>
+						GameTooltip:Hide()
+					</OnLeave>
+				</Scripts>
+			</Button>
+		</Frames>
+	</Frame>
+
+	<!-- Group Dropdown Menu -->
+	<Frame name="FearWardenGroupDropdown" inherits="UIDropDownMenuTemplate" hidden="true">
+		<Scripts>
+			<OnLoad>
+				UIDropDownMenu_Initialize(this, function()
+					local info = {}
+					for i = 1, 8 do
+						info.text = "Group " .. i
+						info.value = i
+						info.func = function()
+							FearWarden:AddGroupToPriorityList(this.value)
+						end
+						UIDropDownMenu_AddButton(info)
+					end
+				end, "MENU")
+			</OnLoad>
+		</Scripts>
+	</Frame>
+
+	<!-- Class Dropdown Menu -->
+	<Frame name="FearWardenClassDropdown" inherits="UIDropDownMenuTemplate" hidden="true">
+		<Scripts>
+			<OnLoad>
+				UIDropDownMenu_Initialize(this, function()
+					local classes = {
+						{name = "Warrior", value = "WARRIOR"},
+						{name = "Paladin", value = "PALADIN"},
+						{name = "Druid", value = "DRUID"},
+						{name = "Shaman", value = "SHAMAN"},
+						{name = "Priest", value = "PRIEST"},
+						{name = "Mage", value = "MAGE"},
+						{name = "Warlock", value = "WARLOCK"},
+						{name = "Hunter", value = "HUNTER"},
+						{name = "Rogue", value = "ROGUE"},
+					}
+					local info = {}
+					for _, class in ipairs(classes) do
+						info.text = class.name
+						info.value = class.value
+						info.func = function()
+							FearWarden:AddClassToPriorityList(this.value)
+						end
+						UIDropDownMenu_AddButton(info)
+					end
+				end, "MENU")
+			</OnLoad>
+		</Scripts>
+	</Frame>
+
+</Ui>

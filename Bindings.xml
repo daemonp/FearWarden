@@ -1,0 +1,8 @@
+<Bindings>
+	<Binding name="FEARWARDEN_CAST" header="FEARWARDEN">
+		FearWarden_CastOnPriority()
+	</Binding>
+	<Binding name="FEARWARDEN_CONFIG">
+		FearWarden_ToggleOptions()
+	</Binding>
+</Bindings>
